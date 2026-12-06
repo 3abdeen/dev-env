@@ -18,8 +18,12 @@ Each cloud session starts from a clean container, so the setup has to run at the
    ```bash
    git clone --depth 1 https://github.com/3abdeen/dev-env /tmp/dev-env && bash /tmp/dev-env/setup.sh
    ```
-3. Make sure the environment's network access allows `dot.net`, `builds.dotnet.microsoft.com`, `mcr.microsoft.com`, Docker Hub, npm and the Playwright CDN (the default package-registry allowlist usually covers these; it worked in Session 100).
-4. Save. Every new session, for any repo, then starts with everything installed and running (about 2-3 minutes).
+3. Network: the default package-registry allowlist is enough (apt, nuget.org, npm, `mcr.microsoft.com`, Docker Hub, GitHub).
+   - With `builds.dotnet.microsoft.com` allowed, the SDK is Microsoft's build in `~/.dotnet`.
+   - Without it, `setup.sh` falls back to Ubuntu's apt SDK. That build ships the IIS assemblies only as stubs (an app using `IISServerOptions` neither builds nor starts), so the script replaces them with Microsoft's from the same-version runtime pack on nuget.org.
+4. Save. Every new session, for any repo, then starts with everything installed and running (about 2 minutes).
+
+Each step (SDK + `dotnet-ef`, Docker, SQL Server + smtp4dev, Playwright) runs on its own: one failing step no longer stops the others, and the script ends with `all steps OK` or `FAILED: <steps>`. The setup log is in the session's start-up output. A cloud container that already ships Playwright + Chromium is left as it is.
 
 No setup-script field? Start each session with: "Run the dev-env setup first" (Claude clones this repo and runs `setup.sh`).
 

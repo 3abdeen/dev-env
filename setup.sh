@@ -1,39 +1,128 @@
 #!/usr/bin/env bash
 # One-command dev environment for cloud sessions (Linux). Safe to run again.
 # Usage: bash setup.sh            (or paste as the environment's setup script)
-set -euo pipefail
+# Each step runs on its own: a failed step is reported at the end and never stops the steps after it.
+set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+DOTNET_CHANNEL=10.0
+FAILED=()
+step() { local name="$1"; shift; echo "== $name"; "$@" || { echo "!! $name failed"; FAILED+=("$name"); }; }
 
-# 1. .NET 10 SDK (user-level, no apt)
-if ! "$HOME/.dotnet/dotnet" --list-sdks 2>/dev/null | grep -q '^10\.'; then
-  curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-  bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$HOME/.dotnet"
-fi
-grep -q 'DOTNET_ROOT' "$HOME/.bashrc" 2>/dev/null || cat >> "$HOME/.bashrc" <<'RC'
-export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"
-export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+# --- 1. .NET 10 SDK -------------------------------------------------------------------------------------------------
+# a) Microsoft's build in ~/.dotnet (needs builds.dotnet.microsoft.com; the script itself comes from GitHub, not dot.net).
+# b) Fallback when that host is blocked: Ubuntu's apt build. It ships the IIS assemblies only as stubs, so an ASP.NET Core
+#    app that references IISServerOptions does not build or start; the real ones come from Microsoft's runtime pack on
+#    nuget.org, same version.
+sdk_ok() { command -v dotnet >/dev/null 2>&1 && dotnet --list-sdks 2>/dev/null | grep -q "^${DOTNET_CHANNEL%%.*}\."; }
+
+install_sdk_microsoft() {
+  curl -fsSL https://raw.githubusercontent.com/dotnet/install-scripts/main/src/dotnet-install.sh -o /tmp/dotnet-install.sh &&
+  bash /tmp/dotnet-install.sh --channel "$DOTNET_CHANNEL" --install-dir "$HOME/.dotnet" >/tmp/dotnet-install.log 2>&1 &&
+  "$HOME/.dotnet/dotnet" --list-sdks | grep -q "^${DOTNET_CHANNEL%%.*}\."
+}
+
+install_sdk_apt() {
+  $SUDO apt-get update -qq >/dev/null 2>&1
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq "dotnet-sdk-$DOTNET_CHANNEL" >/tmp/dotnet-apt.log 2>&1
+}
+
+# Replaces the IIS stubs of an apt install with Microsoft's assemblies (ref pack + shared framework). No-op when real.
+patch_aspnet_iis() {
+  local root; root="$(dirname "$(readlink -f "$(command -v dotnet)")")"
+  local fw; fw="$(ls -d "$root"/shared/Microsoft.AspNetCore.App/"$DOTNET_CHANNEL".* 2>/dev/null | sort -V | tail -1)"
+  [ -n "$fw" ] || return 0
+  local ver; ver="$(basename "$fw")"
+  local iis="$fw/Microsoft.AspNetCore.Server.IIS.dll"
+  if [ -f "$iis" ] && [ "$(stat -c %s "$iis")" -gt 100000 ]; then return 0; fi   # Microsoft's is ~650 KB, the stub ~17 KB
+  echo "   patching IIS assemblies of ASP.NET Core $ver"
+  local tmp; tmp="$(mktemp -d)"
+  for pkg in microsoft.aspnetcore.app.ref microsoft.aspnetcore.app.runtime.linux-x64; do
+    curl -fsSL -o "$tmp/$pkg.zip" "https://api.nuget.org/v3-flatcontainer/$pkg/$ver/$pkg.$ver.nupkg" || return 1
+    mkdir -p "$tmp/$pkg" && (cd "$tmp/$pkg" && unzip -q -o "../$pkg.zip") || return 1
+  done
+  local refpack; refpack="$(ls -d "$root"/packs/Microsoft.AspNetCore.App.Ref/"$ver" 2>/dev/null)"
+  if [ -n "$refpack" ]; then
+    $SUDO cp -f "$tmp"/microsoft.aspnetcore.app.ref/ref/net*/* "$refpack"/ref/net*/ &&
+    $SUDO cp -f "$tmp"/microsoft.aspnetcore.app.ref/data/* "$refpack"/data/ || return 1
+  fi
+  local lib; lib="$(ls -d "$tmp"/microsoft.aspnetcore.app.runtime.linux-x64/runtimes/linux-x64/lib/net*)"
+  $SUDO cp -f "$lib"/Microsoft.AspNetCore.Server.IIS.dll "$lib"/Microsoft.AspNetCore.Server.IISIntegration.dll "$fw"/ || return 1
+  # the shared framework loads only what its deps.json lists
+  $SUDO python3 - "$fw" <<'PY' || return 1
+import json, os, sys
+fw = sys.argv[1]; path = os.path.join(fw, "Microsoft.AspNetCore.App.deps.json")
+deps = json.load(open(path))
+for target in deps["targets"].values():
+    for name, lib in target.items():
+        if "AspNetCore.App" in name:
+            runtime = lib.setdefault("runtime", {})
+            for dll in ("Microsoft.AspNetCore.Server.IIS.dll", "Microsoft.AspNetCore.Server.IISIntegration.dll"):
+                runtime.setdefault(dll, {"assemblyVersion": "10.0.0.0", "fileVersion": "10.0.0.0"})
+json.dump(deps, open(path, "w"), indent=2)
+PY
+  rm -rf "$tmp"
+}
+
+setup_dotnet() {
+  if [ -x "$HOME/.dotnet/dotnet" ]; then export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; fi
+  if ! sdk_ok; then
+    if install_sdk_microsoft; then
+      export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"
+      echo "   Microsoft SDK in ~/.dotnet"
+    else
+      echo "   builds.dotnet.microsoft.com not reachable: apt fallback"
+      install_sdk_apt || return 1
+    fi
+  fi
+  sdk_ok || return 1
+  # only an apt install (dotnet outside ~/.dotnet) has the stubs
+  case "$(readlink -f "$(command -v dotnet)")" in "$HOME/.dotnet/"*) ;; *) patch_aspnet_iis || return 1 ;; esac
+  grep -q 'dev-env: dotnet' "$HOME/.bashrc" 2>/dev/null || cat >> "$HOME/.bashrc" <<'RC'
+# dev-env: dotnet
+[ -x "$HOME/.dotnet/dotnet" ] && export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"
+export PATH="$PATH:$HOME/.dotnet/tools" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export NODE_PATH="$(npm root -g 2>/dev/null)"
 RC
-export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1
+  export PATH="$PATH:$HOME/.dotnet/tools" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+  # EF Core CLI on the same major as the SDK (a plain install takes the newest major)
+  dotnet tool list -g | grep -q '^dotnet-ef ' || dotnet tool install -g dotnet-ef --version "${DOTNET_CHANNEL%%.*}.*" >/dev/null
+}
 
-# 2. Docker daemon
-if ! $SUDO docker info >/dev/null 2>&1; then
+# --- 2. Docker daemon -----------------------------------------------------------------------------------------------
+setup_docker() {
+  $SUDO docker info >/dev/null 2>&1 && return 0
   ($SUDO dockerd >/tmp/dockerd.log 2>&1 &)
-  for i in $(seq 1 30); do $SUDO docker info >/dev/null 2>&1 && break; sleep 1; done
-fi
+  for _ in $(seq 1 30); do $SUDO docker info >/dev/null 2>&1 && return 0; sleep 1; done
+  return 1
+}
 
-# 3. SQL Server + smtp4dev
-$SUDO docker compose -f "$HERE/docker-compose.yml" up -d
-for i in $(seq 1 60); do
-  $SUDO docker exec devenv-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "${SQL_SA_PASSWORD:-Dev_Only_Pass123}" -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 2
-done
+# --- 3. SQL Server + smtp4dev ---------------------------------------------------------------------------------------
+setup_services() {
+  $SUDO docker compose -f "$HERE/docker-compose.yml" up -d || return 1
+  for _ in $(seq 1 60); do
+    $SUDO docker exec devenv-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "${SQL_SA_PASSWORD:-Dev_Only_Pass123}" \
+      -Q "SELECT 1" >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
 
-# 4. Playwright (global, so any tools/ui-audit/*.js can require('playwright'))
-if ! npm ls -g playwright >/dev/null 2>&1; then npm i -g playwright >/dev/null; fi
-npx -y playwright install --with-deps chromium >/dev/null
+# --- 4. Playwright (global, so any tools/ui-audit/*.js can require('playwright')) ------------------------------------
+# Cloud containers that ship Chromium + Playwright already pass the first check; never install a second browser there.
+setup_playwright() {
+  NODE_PATH="$(npm root -g 2>/dev/null)" node -e "require('playwright')" >/dev/null 2>&1 && return 0
+  npm i -g playwright >/dev/null && npx -y playwright install --with-deps chromium >/dev/null
+}
 
-echo "dev-env ready:"
-dotnet --list-sdks | tail -1
+step ".NET $DOTNET_CHANNEL SDK" setup_dotnet
+step "Docker" setup_docker
+step "SQL Server + smtp4dev" setup_services
+step "Playwright" setup_playwright
+
+echo "dev-env:"
+dotnet --list-sdks 2>/dev/null | tail -1
 echo "SQL Server  Server=localhost,1433;User Id=sa;Password=${SQL_SA_PASSWORD:-Dev_Only_Pass123};TrustServerCertificate=True"
 echo "smtp4dev    SMTP 127.0.0.1:2525 (EnableSsl=false), UI http://localhost:5080"
+if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]} (see above)"; exit 1; fi
+echo "all steps OK"
