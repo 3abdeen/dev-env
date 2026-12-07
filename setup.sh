@@ -99,7 +99,14 @@ setup_docker() {
 
 # --- 3. SQL Server + smtp4dev ---------------------------------------------------------------------------------------
 setup_services() {
-  $SUDO docker compose -f "$HERE/docker-compose.yml" up -d || return 1
+  # A container of the same name not made by this compose file (an older run) is started as it is, not recreated.
+  local svc name missing=()
+  for svc in sql:devenv-sql smtp:devenv-smtp; do
+    name="${svc#*:}"
+    if $SUDO docker container inspect "$name" >/dev/null 2>&1; then $SUDO docker start "$name" >/dev/null || return 1
+    else missing+=("${svc%%:*}"); fi
+  done
+  [ ${#missing[@]} -eq 0 ] || $SUDO docker compose -f "$HERE/docker-compose.yml" up -d "${missing[@]}" || return 1
   for _ in $(seq 1 60); do
     $SUDO docker exec devenv-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "${SQL_SA_PASSWORD:-Dev_Only_Pass123}" \
       -Q "SELECT 1" >/dev/null 2>&1 && return 0
@@ -115,10 +122,25 @@ setup_playwright() {
   npm i -g playwright >/dev/null && npx -y playwright install --with-deps chromium >/dev/null
 }
 
+# --- 5. NuGet restore of the session's repositories ------------------------------------------------------------------
+# The cloud setup script starts in the folder that holds the checkouts: restore each solution found one or two levels
+# down (any project: .sln or .slnx). EnableWindowsTargeting lets solutions with a Windows-only tool restore on Linux.
+restore_solutions() {
+  local start="${DEVENV_REPOS_DIR:-$PWD}" sln rc=0 found=0
+  while IFS= read -r sln; do
+    [[ "$sln" == *.sln && -f "${sln}x" ]] && continue   # the .slnx next to it is the same solution
+    found=1; echo "   $sln"
+    dotnet restore "$sln" -p:EnableWindowsTargeting=true >/tmp/dotnet-restore.log 2>&1 || { echo "   restore failed (see /tmp/dotnet-restore.log)"; rc=1; }
+  done < <(find "$start" -mindepth 2 -maxdepth 3 \( -name '*.sln' -o -name '*.slnx' \) -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | sort)
+  [ "$found" -eq 1 ] || echo "   no solution under $start"
+  return $rc
+}
+
 step ".NET $DOTNET_CHANNEL SDK" setup_dotnet
 step "Docker" setup_docker
 step "SQL Server + smtp4dev" setup_services
 step "Playwright" setup_playwright
+step "NuGet restore" restore_solutions
 
 echo "dev-env:"
 dotnet --list-sdks 2>/dev/null | tail -1
