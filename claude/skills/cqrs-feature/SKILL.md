@@ -5,6 +5,8 @@ description: Add or change a CQRS command or query end to end (request, handler,
 <!-- dev-env -->
 # CQRS feature slice
 
+Style details (DI, results, error codes, logging, mapping): `csharp-style`. Reads, projection and paging: `iqueryable-helper`.
+
 The repo's `AGENTS.md` and `.agents/memory/02-cqrs-mediatr.md` (if present) override anything here. Read them first — only those two.
 
 ## 1. Find the pattern in this repo (one search, no scan)
@@ -20,7 +22,7 @@ The repo's `AGENTS.md` and `.agents/memory/02-cqrs-mediatr.md` (if present) over
 | `<Verb><Entity>Command.cs` | `public record ... : ICommand<BaseCommandResult<TDto>>` (or `ICommand` / `ICommand<BaseCommandResult>`). Never raw `IRequest<T>`. Verb is Create/Update/Delete, never Add. |
 | `<Verb><Entity>CommandHandler.cs` | Primary-constructor DI; `CancellationToken` passed to every async call; returns `BaseCommandResult.Success(...)` / failure with `ErrorCode`. No `switch` on types — use a strategy registry. |
 | `<Verb><Entity>CommandValidator.cs` | `: BaseValidator<TCommand>`; every rule has `.WithMessage(...)` **and** `.WithErrorCode(ErrorCode.X)`. No hard-coded user-facing strings where the repo localizes (use its resource keys). |
-| `Get<Entity>...Query.cs` | `: IQuery<...>`; paged lists use the `paged-query` skill. |
+| `Get<Entity>...Query.cs` | `: IQuery<...>`. Lists: `paged-query`. Detail: `Query().AsNoTracking().Where(x => x.Id == id).ProjectTo<TDto>().FirstOrDefaultAsync(ct)` — not `GetByIdAsync` + `Adapt` (that loads the whole entity). See `iqueryable-helper`. |
 | `<Entity>Dto.cs` | record. |
 | `<Entity>MappingConfig.cs` | Mapster `IRegister`; `.Ignore(d => d.Id)` on create mappings. No manual `.Select()` projections in handlers. |
 

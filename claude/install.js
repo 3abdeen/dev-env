@@ -153,7 +153,7 @@ function main() {
     installClaudeMd();
     installSettings();
     const files = installTree(manifest);
-    if (!DRY) fs.writeFileSync(MANIFEST, JSON.stringify({ version: gitVersion(), installedAt: new Date().toISOString(), files }, null, 2) + '\n');
+    if (!DRY) fs.writeFileSync(MANIFEST, JSON.stringify({ version: gitVersion(), source: toPosix(path.dirname(SRC)), installedAt: new Date().toISOString(), files }, null, 2) + '\n');
     if (backedUp) say(`  backup of changed files: ${BACKUP}`);
   }
   const { validate } = require('./tests/validate.js');

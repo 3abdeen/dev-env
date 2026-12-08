@@ -25,11 +25,16 @@
 - Commands implement `ICommand<T>`, queries `IQuery<T>` — never raw `IRequest<T>` (bypasses TransactionBehavior).
 - One artifact per file: Command, Handler, Validator, DTO, Query. Records for requests/DTOs.
 - Validators: FluentValidation with `.WithMessage(...)` and `.WithErrorCode(...)`.
-- Paged reads: the IQueryableHelper pipeline `.Filter().Sort().Search().ToPaginatedListAsync<TDto>()`; no manual Skip/Take or `.Select()` projections.
+- Reads: IQueryableHelper (latest version: LawyerSecretary `shared/IQueryableHelper`) — `.Search().Filter().Sort().ToPaginatedListAsync<TDto>()`, `.Map(...)` for virtual fields, `ProjectTo<TDto>()` for details/lookups; no Skip/Take, `.Select()` projections or in-memory `Adapt` of lists.
 - Mapping: Mapster. Verbs: Create/Update/Delete (never Add).
 - Authorization attributes on controllers only, never on commands/queries.
 - EF Core Code First; never `ExecuteUpdateAsync`/`ExecuteDeleteAsync` where integration events are published (breaks the outbox).
-- Skills for these patterns: `cqrs-feature`, `paged-query`, `ef-entity`, `new-microservice`, `integration-event`, `hierarchy-guard`, `vertical-slice-task`, `agents-memory`.
+- Skills: `csharp-style`, `iqueryable-helper`, `cqrs-feature`, `paged-query`, `ef-entity`, `new-microservice`, `integration-event`, `hierarchy-guard`, `vertical-slice-task`, `agents-memory`, `new-project`, `learn`.
+
+## Learning loop (always)
+- At the end of a task, record what was learned with the `learn` skill: Ahmed's corrections and preferences, failures and their root causes, fixes that took 2+ attempts, agreed decisions and ideas, environment surprises.
+- Project-specific → that repo's `.agents/` (`agents-memory`). Cross-project / how Ahmed works / Claude Code itself → dev-env `claude/learnings/entries/` (one file per lesson, pushed).
+- Firm or repeated lessons get promoted into the skills / `CLAUDE.md` through a PR — that is what changes future behaviour. Check existing skills and entries before re-learning something.
 
 ## Safety (also enforced by settings + hooks)
 - Ask first: database drops/destructive migrations, production deploys, force push, branch deletion, `git reset --hard`, publishing packages, irreversible data changes.

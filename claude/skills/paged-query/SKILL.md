@@ -1,53 +1,31 @@
 ---
 name: paged-query
-description: Write or fix a paged/filtered/sorted/searchable list query handler using the IQueryableHelper pipeline (BaseMVS family and BaseMicroservices). Use for any "get list / grid / table" endpoint.
+description: Write or fix a paged/filtered/sorted/searchable list endpoint (grid, table, lookup) — query record, handler with the IQueryableHelper pipeline and Mapster projection, validator page-size cap, controller action.
 ---
 <!-- dev-env -->
-# Paged query (IQueryableHelper standard)
+# Paged list endpoint
 
-Hand-rolled `Skip/Take`, hand-written `Contains` search, manual sort chains and `.Select()` projections are **not** the standard.
+The full IQueryableHelper reference (Map/WithMaps, ProjectTo, seek/delta paging, AutoSplitQuery, Export/Import) is the `iqueryable-helper` skill. This is the checklist for one endpoint.
 
-## Query
-```csharp
-public record Get<Entities>Query : BasePaginatedQuery, IQuery<PagedCommandResult<<Entity>Dto>>
-{
-    public <Enum>? Status { get; init; }   // domain filters only; Filters/Sorts/SearchTerm/PageNumber/PageSize come from BasePaginatedQuery
-}
-```
+1. **Query** `Get<Entities>Query : BasePaginatedQuery, IQuery<PagedCommandResult<<Entity>Dto>>` — only domain filters as `init` properties (nullable).
+2. **Validator** — cap `PageSize` (e.g. `InclusiveBetween(1, 200)`) and `PageNumber >= 1`, each with `.WithMessage` + `.WithErrorCode`.
+3. **Handler**
+   ```csharp
+   var query = _repository.Query().AsNoTracking();            // BaseCMS: _dbContext.<Entities>.AsNoTracking()
+   // domain predicates: if (request.X is { } x) query = query.Where(e => e.X == x);
+   if (request.Sorts is null || request.Sorts.Count == 0)
+       query = query.OrderByDescending(e => e.CreatedDate);
+   var result = await query
+       // .Map(m => m.Map<<Entity>Dto>(d => d.ClientName, e => e.Client.FullName))  ← only for virtual/joined fields
+       .Search(request.SearchTerm)
+       .Filter(request.Filters)
+       .Sort(request.Sorts)
+       .ToPaginatedListAsync<<Entity>Dto>(request.PageNumber, request.PageSize, cancellationToken);
+   return PagedCommandResult.Success(result);
+   ```
+   Usings: `IQueryableHelper.Search`, `.Filter`, `.Sort`, `.Mapping` (+ `.Common` for `.Map`).
+4. **Mapping** — `NewConfig<<Entity>, <Entity>Dto>()` in the area's `IRegister`, with any computed members so the projection stays in SQL.
+5. **Controller** — `[HttpGet]` + `[FromQuery]` query, `[HasPermission(... .View)]`, one-liner `HandleCommandResult`.
+6. **Verify** — `build-test-runner`; one test that sorts, filters and pages.
 
-## Handler (canonical shape — from BaseCMS GetContactInquiriesQueryHandler)
-```csharp
-using IQueryableHelper.Filter;
-using IQueryableHelper.Mapping;
-using IQueryableHelper.Pagination;
-using IQueryableHelper.Search;
-using IQueryableHelper.Sort;
-
-public class Get<Entities>QueryHandler(I<App>DbContext dbContext)   // or the repo's read repository
-    : IRequestHandler<Get<Entities>Query, PagedCommandResult<<Entity>Dto>>
-{
-    public async Task<PagedCommandResult<<Entity>Dto>> Handle(Get<Entities>Query request, CancellationToken ct)
-    {
-        var query = dbContext.<Entities>.AsNoTracking();
-
-        if (request.Status.HasValue)                       // 1. inline domain predicates
-            query = query.Where(x => x.Status == request.Status.Value);
-
-        if (request.Sorts == null || request.Sorts.Count == 0)   // 2. default order only when caller gave none
-            query = query.OrderByDescending(x => x.CreatedDate);
-
-        var result = await query                           // 3. the pipeline, in this order
-            .Filter(request.Filters)
-            .Sort(request.Sorts)
-            .Search(request.SearchTerm)
-            .ToPaginatedListAsync<<Entity>Dto>(request.PageNumber, request.PageSize, ct);
-
-        return PagedCommandResult.Success(result);         // single-arg overload
-    }
-}
-```
-- Projection to the DTO happens inside `ToPaginatedListAsync<TDto>` via Mapster — register the mapping in the area's `IRegister` config.
-- Tenant/soft-delete filters come from global query filters; never `IgnoreQueryFilters()` in a list query.
-- Exports/imports: use IQueryableHelper's `Export`/`ImportAsync` (struct-based `ExportFormat`), import into purpose-built DTOs, not entities.
-
-Verify with `build-test-runner`.
+Not allowed: `Skip/Take`, hand-written `Contains` search, sort `switch`, `.Select(x => new Dto{…})`, loading entities then `.Adapt<List<Dto>>()`, the obsolete `ToPaginatedListAsync<TSource, TDto>`.

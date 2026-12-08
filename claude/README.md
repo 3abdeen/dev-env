@@ -27,7 +27,11 @@ Switch the main session yourself any time: `/model haiku|sonnet|opus`. Check you
 
 ## Skills
 
-`cqrs-feature`, `paged-query`, `ef-entity`, `new-microservice`, `integration-event`, `hierarchy-guard`, `vertical-slice-task`, `agents-memory`, `new-project`. Each defers to the repo's own `AGENTS.md` / `.agents/` when they differ.
+`csharp-style`, `iqueryable-helper`, `cqrs-feature`, `paged-query`, `ef-entity`, `new-microservice`, `integration-event`, `hierarchy-guard`, `vertical-slice-task`, `agents-memory`, `new-project`, `learn`. Each defers to the repo's own `AGENTS.md` / `.agents/` when they differ.
+
+## Learning loop
+
+Claude records lessons (your corrections, failures and root causes, decisions, ideas) in `learnings/entries/` with the `learn` skill and promotes firm ones into the skills / `CLAUDE.md` by PR. See [learnings/README.md](learnings/README.md). `/learn review` lists what is waiting for promotion.
 
 ## Projects
 

@@ -104,6 +104,20 @@ function validate({ root = path.join(os.homedir(), '.claude'), src = path.resolv
   }
   if (!skillCount) add('FAIL', 'skills', 'no skills found');
 
+  // 4b. learnings entries in the dev-env source (they are not installed; skills/CLAUDE.md are)
+  const entriesDir = path.join(src, 'learnings', 'entries');
+  if (exists(entriesDir)) {
+    let bad = 0, n = 0;
+    for (const f of fs.readdirSync(entriesDir).filter((x) => x.endsWith('.md'))) {
+      n++;
+      const parsed = frontmatter(fs.readFileSync(path.join(entriesDir, f), 'utf8'));
+      const miss = parsed ? ['date', 'type', 'scope', 'status'].filter((k) => !parsed.fm[k]) : ['frontmatter'];
+      if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/.test(f)) miss.push('file name not YYYY-MM-DD-slug.md');
+      if (miss.length) { bad++; add('FAIL', 'learnings', `${f}: missing ${miss.join(', ')}`); }
+    }
+    if (!bad) add('PASS', 'learnings', `${n} entries well-formed`);
+  }
+
   // 5. hooks behave (run them for real)
   const guard = path.join(root, 'hooks', 'devenv-guard-bash.js');
   if (exists(guard)) {
