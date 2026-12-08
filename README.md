@@ -1,6 +1,11 @@
 # dev-env
 
-One environment for every project (BaseCMS, LawyerSecretary, BaseMicroservices, new ones): .NET 10 SDK, SQL Server 2022, smtp4dev, Node + Playwright.
+One environment for every project (BaseCMS, LawyerSecretary, BaseMicroservices, new ones), the same on the PC and in Claude Code on the web:
+
+- **Tools & services:** .NET 10 SDK, SQL Server 2022, smtp4dev, Node + Playwright.
+- **Claude Code defaults** (`claude/`): global `CLAUDE.md`, cost-aware agents, skills from the projects' conventions, safety hooks, settings. Installed into `~/.claude` by the same `claude/install.js` on both sides. See [claude/README.md](claude/README.md).
+
+Change anything here, `git push`, and every new web session gets it; on the PC re-run `setup.ps1`.
 
 | Service | Address |
 |---|---|
@@ -16,8 +21,9 @@ Each cloud session starts from a clean container, so the setup has to run at the
 1. Open the environment you use for these sessions (Claude Code on the web → environment settings).
 2. In its **setup script** field, paste:
    ```bash
-   [ -d /tmp/dev-env ] || git clone --depth 1 https://github.com/3abdeen/dev-env /tmp/dev-env; bash /tmp/dev-env/setup.sh
+   [ -d /tmp/dev-env ] || git clone --depth 1 https://github.com/3abdeen/dev-env /tmp/dev-env || cp -r "$PWD/dev-env" /tmp/dev-env; bash /tmp/dev-env/setup.sh
    ```
+   dev-env is private: the clone works when the session can reach your private repos. If the setup log shows the clone failed, add `3abdeen/dev-env` as one of the session's repositories (the fallback then copies that checkout).
    This is the script of every environment, for every project: change `setup.sh` here, never an environment's script.
 3. Network: the default package-registry allowlist is enough (apt, nuget.org, npm, `mcr.microsoft.com`, Docker Hub, GitHub).
    - With `builds.dotnet.microsoft.com` allowed, the SDK is Microsoft's build in `~/.dotnet`.
@@ -32,13 +38,18 @@ No setup-script field? Start each session with: "Run the dev-env setup first" (C
 
 ## Desktop (Claude Code on your Windows machine)
 
-Installed once and kept:
+One file, safe to re-run (it also updates):
 
-1. Clone: `git clone https://github.com/3abdeen/dev-env D:\Sources\dev-env`
-2. Elevated PowerShell: `D:\Sources\dev-env\setup.ps1` (installs .NET 10 SDK, Docker Desktop, Node LTS with winget).
-3. Start Docker Desktop and turn on "Start when you sign in".
-4. `docker compose -f D:\Sources\dev-env\docker-compose.yml up -d`. The containers have `restart: unless-stopped`, so they come back with Docker.
-5. `npm i -g playwright`, `npx playwright install chromium`, `setx NODE_PATH (npm root -g)`.
+```powershell
+git clone https://github.com/3abdeen/dev-env D:\Sources\dev-env
+powershell -ExecutionPolicy Bypass -File D:\Sources\dev-env\setup.ps1
+```
+
+It asks before installing anything (winget: Git, Node LTS, .NET 10 SDK, Docker Desktop, VS Code; the official Claude Code installer; the official VS Code extension), checks that no API key would move you off your Pro plan, installs the Claude defaults into `%USERPROFILE%\.claude` (backup + merge), starts SQL Server + smtp4dev if Docker Desktop is running, installs Playwright, and tests the hooks through Git Bash. Report: `%USERPROFILE%\.claude\dev-env-report.md`.
+
+Options: `-SkipInstall` (config + services only), `-Force` (replace same-named agents/skills you wrote yourself; backed up), `-Path` (where dev-env lives).
+
+Docker Desktop: start it once and turn on "Start when you sign in"; the containers have `restart: unless-stopped`.
 
 LocalDB keeps working for projects that default to `(localdb)\mssqllocaldb`; the container is for the same SQL Server the cloud sessions use.
 
