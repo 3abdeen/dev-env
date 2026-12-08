@@ -136,6 +136,14 @@ restore_solutions() {
   return $rc
 }
 
+# --- 0. Claude Code defaults (agents, skills, hooks, settings, global CLAUDE.md) from claude/ -----------------------
+# Same installer as the Windows setup (node claude/install.js): merges into ~/.claude, backs up what it changes, self-tests.
+setup_claude() {
+  command -v node >/dev/null 2>&1 || { echo "   node not found"; return 1; }
+  node "$HERE/claude/install.js"
+}
+
+step "Claude Code defaults" setup_claude
 step ".NET $DOTNET_CHANNEL SDK" setup_dotnet
 step "Docker" setup_docker
 step "SQL Server + smtp4dev" setup_services
