@@ -115,6 +115,22 @@ RC
   dotnet tool list -g | grep -q '^dotnet-ef ' || dotnet tool install -g dotnet-ef --version "${DOTNET_CHANNEL%%.*}.*" >/dev/null
 }
 
+# --- 1b. Native C/C++ toolchain (CMake projects such as IssueTracker's AppShield native core) ---------------------------
+# Most cloud images already ship these; only what is missing is installed.
+setup_native_toolchain() {
+  local need=()
+  command -v cmake   >/dev/null 2>&1 || need+=(cmake)
+  command -v ninja   >/dev/null 2>&1 || need+=(ninja-build)
+  command -v g++     >/dev/null 2>&1 || need+=(g++)
+  command -v clang++ >/dev/null 2>&1 || need+=(clang)
+  [ -f /usr/include/openssl/evp.h ] || need+=(libssl-dev)
+  python3 -c 'import cryptography' >/dev/null 2>&1 || need+=(python3-cryptography)
+  [ ${#need[@]} -eq 0 ] && return 0
+  echo "   installing ${need[*]}"
+  $SUDO apt-get update -qq >/dev/null 2>&1
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq "${need[@]}" >/tmp/native-apt.log 2>&1
+}
+
 # --- 2. Docker daemon -----------------------------------------------------------------------------------------------
 setup_docker() {
   $SUDO docker info >/dev/null 2>&1 && return 0
@@ -172,6 +188,7 @@ setup_claude() {
 step "Claude Code defaults" setup_claude
 step ".NET $DOTNET_CHANNEL SDK" setup_dotnet
 step ".NET SDKs pinned by global.json" install_pinned_sdks
+step "Native C/C++ toolchain" setup_native_toolchain
 step "Docker" setup_docker
 step "SQL Server + smtp4dev" setup_services
 step "Playwright" setup_playwright

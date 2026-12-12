@@ -30,7 +30,7 @@ Each cloud session starts from a clean container, so the setup has to run at the
    - Without it, `setup.sh` falls back to Ubuntu's apt SDK. That build ships the IIS assemblies only as stubs (an app using `IISServerOptions` neither builds nor starts), so the script replaces them with Microsoft's from the same-version runtime pack on nuget.org.
 4. Save. Every new session, for any repo, then starts with everything installed and running (about 2 minutes).
 
-Each step (SDK + `dotnet-ef`, Docker, SQL Server + smtp4dev, Playwright, NuGet restore of every `.sln` / `.slnx` in the checked-out repos) runs on its own: one failing step no longer stops the others, and the script ends with `all steps OK` or `FAILED: <steps>`. The setup log is in the session's start-up output. A cloud container that already ships Playwright + Chromium is left as it is.
+Each step (SDK + `dotnet-ef`, SDKs pinned by `global.json`, native C/C++ toolchain (CMake, Ninja, g++/clang, OpenSSL dev, Python `cryptography`), Docker, SQL Server + smtp4dev, Playwright, NuGet restore of every `.sln` / `.slnx` in the checked-out repos) runs on its own: one failing step no longer stops the others, and the script ends with `all steps OK` or `FAILED: <steps>`. The setup log is in the session's start-up output. A cloud container that already ships Playwright + Chromium is left as it is.
 
 Docker stopped mid-session (the session's worker restarted)? Run `bash /tmp/dev-env/setup.sh` again: every step is safe to repeat, and the database volume keeps its data.
 
