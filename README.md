@@ -26,11 +26,11 @@ Each cloud session starts from a clean container, so the setup has to run at the
    dev-env is private: the clone works when the session can reach your private repos. If the setup log shows the clone failed, add `3abdeen/dev-env` as one of the session's repositories (the fallback then copies that checkout).
    This is the script of every environment, for every project: change `setup.sh` here, never an environment's script.
 3. Network: the default package-registry allowlist is enough (apt, nuget.org, npm, `mcr.microsoft.com`, Docker Hub, GitHub).
-   - With `builds.dotnet.microsoft.com` allowed, the SDK is Microsoft's build in `~/.dotnet`.
+   - With `builds.dotnet.microsoft.com` allowed, the SDK is Microsoft's build in `~/.dotnet`, linked as `/usr/local/bin/dotnet` (Claude's shells are non-interactive and never read `~/.bashrc`). Any SDK pinned by a repo's `global.json` is installed next to it before the restore step.
    - Without it, `setup.sh` falls back to Ubuntu's apt SDK. That build ships the IIS assemblies only as stubs (an app using `IISServerOptions` neither builds nor starts), so the script replaces them with Microsoft's from the same-version runtime pack on nuget.org.
 4. Save. Every new session, for any repo, then starts with everything installed and running (about 2 minutes).
 
-Each step (SDK + `dotnet-ef`, Docker, SQL Server + smtp4dev, Playwright, NuGet restore of every `.sln` / `.slnx` in the checked-out repos) runs on its own: one failing step no longer stops the others, and the script ends with `all steps OK` or `FAILED: <steps>`. The setup log is in the session's start-up output. A cloud container that already ships Playwright + Chromium is left as it is.
+Each step (SDK + `dotnet-ef`, SDKs pinned by `global.json`, native C/C++ toolchain (CMake, Ninja, g++/clang, OpenSSL dev, Python `cryptography`), Docker, SQL Server + smtp4dev, Playwright, NuGet restore of every `.sln` / `.slnx` in the checked-out repos) runs on its own: one failing step no longer stops the others, and the script ends with `all steps OK` or `FAILED: <steps>`. The setup log is in the session's start-up output. A cloud container that already ships Playwright + Chromium is left as it is.
 
 Docker stopped mid-session (the session's worker restarted)? Run `bash /tmp/dev-env/setup.sh` again: every step is safe to repeat, and the database volume keeps its data.
 

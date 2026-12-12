@@ -6,6 +6,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
 DOTNET_CHANNEL=10.0
+DOTNET_FEED=https://builds.dotnet.microsoft.com/dotnet   # ci.dot.net (the script's default lookup) is blocked in cloud sessions
 FAILED=()
 step() { local name="$1"; shift; echo "== $name"; "$@" || { echo "!! $name failed"; FAILED+=("$name"); }; }
 
@@ -16,9 +17,13 @@ step() { local name="$1"; shift; echo "== $name"; "$@" || { echo "!! $name faile
 #    nuget.org, same version.
 sdk_ok() { command -v dotnet >/dev/null 2>&1 && dotnet --list-sdks 2>/dev/null | grep -q "^${DOTNET_CHANNEL%%.*}\."; }
 
+get_install_script() {
+  [ -s /tmp/dotnet-install.sh ] || curl -fsSL https://raw.githubusercontent.com/dotnet/install-scripts/main/src/dotnet-install.sh -o /tmp/dotnet-install.sh
+}
+
 install_sdk_microsoft() {
-  curl -fsSL https://raw.githubusercontent.com/dotnet/install-scripts/main/src/dotnet-install.sh -o /tmp/dotnet-install.sh &&
-  bash /tmp/dotnet-install.sh --channel "$DOTNET_CHANNEL" --install-dir "$HOME/.dotnet" >/tmp/dotnet-install.log 2>&1 &&
+  get_install_script &&
+  bash /tmp/dotnet-install.sh --channel "$DOTNET_CHANNEL" --azure-feed "$DOTNET_FEED" --install-dir "$HOME/.dotnet" >/tmp/dotnet-install.log 2>&1 &&
   "$HOME/.dotnet/dotnet" --list-sdks | grep -q "^${DOTNET_CHANNEL%%.*}\."
 }
 
@@ -64,6 +69,25 @@ PY
   rm -rf "$tmp"
 }
 
+# SDKs pinned by a global.json in the session's repositories (one or two levels down, like restore_solutions), installed
+# next to the default SDK. Without the exact band, `rollForward: latestPatch` makes restore fail with the newest SDK.
+install_pinned_sdks() {
+  local start="${DEVENV_REPOS_DIR:-$PWD}" gj ver rc=0
+  while IFS= read -r gj; do
+    ver="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8-sig")).get("sdk",{}).get("version",""))' "$gj" 2>/dev/null)"
+    [ -n "$ver" ] || continue
+    dotnet --list-sdks 2>/dev/null | grep -q "^$ver " && continue
+    echo "   $gj pins SDK $ver"
+    if [ "$(readlink -f "$(command -v dotnet)")" != "$(readlink -f "$HOME/.dotnet/dotnet")" ]; then
+      echo "   active dotnet is not ~/.dotnet (apt fallback): SDK $ver not installed"; rc=1; continue
+    fi
+    { get_install_script &&
+      bash /tmp/dotnet-install.sh --version "$ver" --azure-feed "$DOTNET_FEED" --install-dir "$HOME/.dotnet" >>/tmp/dotnet-install.log 2>&1; } ||
+      { echo "   could not install SDK $ver (see /tmp/dotnet-install.log)"; rc=1; }
+  done < <(find "$start" -mindepth 2 -maxdepth 3 -name global.json -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | sort)
+  return $rc
+}
+
 setup_dotnet() {
   if [ -x "$HOME/.dotnet/dotnet" ]; then export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"; fi
   if ! sdk_ok; then
@@ -76,6 +100,8 @@ setup_dotnet() {
     fi
   fi
   sdk_ok || return 1
+  # Agent shells are non-interactive and never read ~/.bashrc, so also put dotnet on the default PATH.
+  [ -x "$HOME/.dotnet/dotnet" ] && $SUDO ln -sf "$HOME/.dotnet/dotnet" /usr/local/bin/dotnet
   # only an apt install (dotnet outside ~/.dotnet) has the stubs
   case "$(readlink -f "$(command -v dotnet)")" in "$HOME/.dotnet/"*) ;; *) patch_aspnet_iis || return 1 ;; esac
   grep -q 'dev-env: dotnet' "$HOME/.bashrc" 2>/dev/null || cat >> "$HOME/.bashrc" <<'RC'
@@ -87,6 +113,22 @@ RC
   export PATH="$PATH:$HOME/.dotnet/tools" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
   # EF Core CLI on the same major as the SDK (a plain install takes the newest major)
   dotnet tool list -g | grep -q '^dotnet-ef ' || dotnet tool install -g dotnet-ef --version "${DOTNET_CHANNEL%%.*}.*" >/dev/null
+}
+
+# --- 1b. Native C/C++ toolchain (CMake projects such as IssueTracker's AppShield native core) ---------------------------
+# Most cloud images already ship these; only what is missing is installed.
+setup_native_toolchain() {
+  local need=()
+  command -v cmake   >/dev/null 2>&1 || need+=(cmake)
+  command -v ninja   >/dev/null 2>&1 || need+=(ninja-build)
+  command -v g++     >/dev/null 2>&1 || need+=(g++)
+  command -v clang++ >/dev/null 2>&1 || need+=(clang)
+  [ -f /usr/include/openssl/evp.h ] || need+=(libssl-dev)
+  python3 -c 'import cryptography' >/dev/null 2>&1 || need+=(python3-cryptography)
+  [ ${#need[@]} -eq 0 ] && return 0
+  echo "   installing ${need[*]}"
+  $SUDO apt-get update -qq >/dev/null 2>&1
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq "${need[@]}" >/tmp/native-apt.log 2>&1
 }
 
 # --- 2. Docker daemon -----------------------------------------------------------------------------------------------
@@ -145,13 +187,15 @@ setup_claude() {
 
 step "Claude Code defaults" setup_claude
 step ".NET $DOTNET_CHANNEL SDK" setup_dotnet
+step ".NET SDKs pinned by global.json" install_pinned_sdks
+step "Native C/C++ toolchain" setup_native_toolchain
 step "Docker" setup_docker
 step "SQL Server + smtp4dev" setup_services
 step "Playwright" setup_playwright
 step "NuGet restore" restore_solutions
 
 echo "dev-env:"
-dotnet --list-sdks 2>/dev/null | tail -1
+dotnet --list-sdks 2>/dev/null
 echo "SQL Server  Server=localhost,1433;User Id=sa;Password=${SQL_SA_PASSWORD:-Dev_Only_Pass123};TrustServerCertificate=True"
 echo "smtp4dev    SMTP 127.0.0.1:2525 (EnableSsl=false), UI http://localhost:5080"
 if [ ${#FAILED[@]} -gt 0 ]; then echo "FAILED: ${FAILED[*]} (see above)"; exit 1; fi
