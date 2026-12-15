@@ -25,7 +25,7 @@
 - Commands implement `ICommand<T>`, queries `IQuery<T>` — never raw `IRequest<T>` (bypasses TransactionBehavior).
 - One artifact per file: Command, Handler, Validator, DTO, Query. Records for requests/DTOs.
 - Validators: FluentValidation with `.WithMessage(...)` and `.WithErrorCode(...)`.
-- Reads: IQueryableHelper (latest version: LawyerSecretary `shared/IQueryableHelper`) — `.Search().Filter().Sort().ToPaginatedListAsync<TDto>()`, `.Map(...)` for virtual fields, `ProjectTo<TDto>()` for details/lookups; no Skip/Take, `.Select()` projections or in-memory `Adapt` of lists.
+- Reads: IQueryableHelper (the `IQueryableHelper` package from `3abdeen/IQueryableHelper`, 3.0.0+; consumers call `modelBuilder.UseSearchLike()`) — `.Search().Filter().Sort().ToPaginatedListAsync<TDto>()`, `.Map(...)` for virtual fields, `ProjectTo<TDto>()` for details/lookups; no Skip/Take, `.Select()` projections or in-memory `Adapt` of lists.
 - Mapping: Mapster. Verbs: Create/Update/Delete (never Add).
 - Authorization attributes on controllers only, never on commands/queries.
 - EF Core Code First; never `ExecuteUpdateAsync`/`ExecuteDeleteAsync` where integration events are published (breaks the outbox).

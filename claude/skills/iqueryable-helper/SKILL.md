@@ -1,11 +1,11 @@
 ---
 name: iqueryable-helper
-description: Use IQueryableHelper (Ahmed's shared library, latest version in LawyerSecretary/shared/IQueryableHelper) for every read query — Search/Filter/Sort, QueryMap virtual properties, Mapster projection with ProjectTo<T>/ProjectToType<T>, ToPaginatedListAsync, seek and delta pagination, AutoSplitQuery, ChunkAsync, TagWithSource, Export and Import.
+description: Use IQueryableHelper (Ahmed's shared library, the IQueryableHelper package from 3abdeen/IQueryableHelper) for every read query — Search/Filter/Sort, QueryMap virtual properties, Mapster projection with ProjectTo<T>/ProjectToType<T>, ToPaginatedListAsync, seek and delta pagination, AutoSplitQuery, ChunkAsync, TagWithSource, Export and Import.
 ---
 <!-- dev-env -->
 # IQueryableHelper — reads, projection, pagination
 
-**Canonical version:** `LawyerSecretary/shared/IQueryableHelper` (has Export, Import, SmartSplit, ProjectTo). BaseCMS `src/Shared/IQueryableHelper` is older (no Export/Import/AutoSplit); when a task needs those there, propose syncing the library from LawyerSecretary first instead of re-implementing.
+**Canonical version:** the `IQueryableHelper` package (repo `3abdeen/IQueryableHelper`, 3.0.0 = the former LawyerSecretary copy: Export, Import, SmartSplit, ProjectTo, encrypted-column guard, page size 25 / max 100, Arabic LIKE folds — SQL Server only). Consumers reference the package and map `modelBuilder.UseSearchLike()` in `OnModelCreating`; fixes go to the library repo with a new tag, never into a consumer copy. BaseCMS and other repos still on an old copy or 2.0.0: move them to 3.0.0 instead of re-implementing.
 
 Namespaces: `IQueryableHelper.Search` · `.Filter` · `.Sort` · `.Mapping` · `.Pagination` · `.Common` · `.Delta` · `.Export` · `.Import`.
 
