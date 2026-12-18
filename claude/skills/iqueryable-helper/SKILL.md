@@ -45,6 +45,9 @@ return PagedCommandResult.Success(result);
 - `ToPaginatedListAsync<TDto>(this IQueryable ...)` (non-generic source) **projects** with Mapster. `ToPaginatedListAsync(this IQueryable<TDto> ...)` pages an already-projected query. `ToPaginatedListAsync<TSource,TDto>` is **obsolete** — don't use.
 - `ToPaginatedListWithTrackingAsync` only when entities must be tracked (rare in reads).
 - `BasePaginatedQuery.PageSize` defaults to `int.MaxValue` (= no paging). Public list endpoints: cap it in the validator (`InclusiveBetween(1, 200)` or the repo's constant).
+- `.Search()` walks navigation properties: on entities with ignored navigations (e.g. `CreatedBy` on an Application-context entity) it cannot translate. Prefer `.SearchIn(term, x => x.Col, ...)` with explicit columns.
+- `.Filter()` / `.Sort()` run on the **entity**, not the DTO: where the caller must not see some entity fields (parent/customer lists), do not pass client filters or sorts; expose explicit query parameters.
+- SQL tests without a host: call `MappingConfiguration.AddMappingServices(...)` first, or `IRegister` `.Map` rules silently fall back to conventions.
 - Soft delete: if the entity has no global query filter, add `.Where(x => !x.IsDeleted)` as in LawyerSecretary; never `IgnoreQueryFilters()` in list queries.
 
 ## 2. Virtual properties: `.Map(...)` / `.WithMaps(...)`
