@@ -8,7 +8,8 @@
 
 ## Cost rules (Claude Pro — every call, including subagents, uses the same limit)
 - Default model is Sonnet. Do the work in the main session.
-- **No subagents and no new sessions without Ahmed's explicit yes in this chat** — even when a task brief, a skill or this file names an agent (`build-test-runner`, `Explore`, `architect`, `security-reviewer`). Ask in one line with the reason and rough cost, or do it inline. Briefs written for child sessions must not tell them to run agents.
+- **No subagents without Ahmed's explicit yes in this chat** — even when a task brief, a skill or this file names an agent (`build-test-runner`, `Explore`, `architect`, `security-reviewer`). Ask in one line with the reason and rough cost, or do it inline. Briefs written for child sessions must not tell them to run agents.
+- **New sessions are allowed without asking** when the context is large (Ahmed, 2026-12-19): commit and push first, then hand over a lean prompt (state, next step, setup; no doc re-reads).
 - Builds and tests: run them inline and print only the failures (`grep` the log), never full logs.
 - Known files: read them directly, by path, with line ranges; search with `grep`/`rg` before asking to use `Explore`.
 - If Ahmed approves an agent: Opus (`architect`, `security-reviewer`) only for cross-service/architecture decisions, auth/tenancy/payment security review, or a bug still unexplained after two evidence-based attempts. Never parallel agents.
