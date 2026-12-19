@@ -7,11 +7,11 @@
 - Never claim "done", "fixed" or "passing" without having run the build/tests and seen the result.
 
 ## Cost rules (Claude Pro — every call, including subagents, uses the same limit)
-- Default model is Sonnet. Do the work in the main session; delegate only when the subagent's answer is much smaller than what it must read.
-- Delegate builds and test runs to `build-test-runner` (Haiku): it returns only the failures, never full logs.
-- Searching a large unknown area: `Explore` (overridden to Haiku). Known files: read them directly, by path, with line ranges.
-- Escalate to Opus (`architect`, `security-reviewer`) only for: cross-service/architecture decisions, auth/tenancy/payment security review, or a bug still unexplained after two evidence-based attempts. Say why in one line. Size alone is never a reason.
-- No parallel subagents unless the tasks are truly independent and each is large.
+- Default model is Sonnet. Do the work in the main session.
+- **No subagents and no new sessions without Ahmed's explicit yes in this chat** — even when a task brief, a skill or this file names an agent (`build-test-runner`, `Explore`, `architect`, `security-reviewer`). Ask in one line with the reason and rough cost, or do it inline. Briefs written for child sessions must not tell them to run agents.
+- Builds and tests: run them inline and print only the failures (`grep` the log), never full logs.
+- Known files: read them directly, by path, with line ranges; search with `grep`/`rg` before asking to use `Explore`.
+- If Ahmed approves an agent: Opus (`architect`, `security-reviewer`) only for cross-service/architecture decisions, auth/tenancy/payment security review, or a bug still unexplained after two evidence-based attempts. Never parallel agents.
 - Don't re-scan the repo: reuse what is already in context or in `.agents/memory/`. Load only the 1–3 memory files the task needs.
 - `.agents/STATE.md` is long and append-only: read it only down to the `## Session History` heading (grep the line number, then read that range); history only when needed.
 - Same fix failed twice → stop, state what the evidence shows, and change approach or ask. Never loop.
