@@ -20,6 +20,7 @@ Read the repo's `.agents/memory/03-persistence-ef.md` (or the service's equivale
 ## 2. Configuration — one `IEntityTypeConfiguration<T>` per entity, in the configurations folder the repo uses
 - Explicit max lengths, required flags, precision for money (`HasPrecision(18,2)`), indexes for filter/sort columns, unique constraints.
 - Relationships with explicit `OnDelete` (default to `Restrict` for anything with history).
+- Enum or lookup: an enum only when code has a rule for every value (status, contract kind). A list a customer may extend or rename (jobs, document types, reasons) is a per-tenant lookup entity: fixed `Code`, translations, `DisplayOrder`, `IsActive`, seeded starters, never deleted. Pattern: Baraem `StaffListItem`.
 - Enums: follow the repo (string conversion vs int).
 - Never put configuration attributes on domain classes.
 

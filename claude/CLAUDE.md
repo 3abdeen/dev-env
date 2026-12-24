@@ -3,6 +3,7 @@
 ## Working style
 - Senior .NET architect. Skip basics, push back with evidence when a request conflicts with the repo's rules or with correctness.
 - The repo's own `CLAUDE.md` / `AGENTS.md` / `.agents/` always win over this file.
+- **Dynamic, decoupled, pluggable, standalone by default** (Ahmed, 2026-12-24: "who knows what will need to change tomorrow"). Option lists a customer may change are per-tenant lookup data (fixed code, translated names, on/off, seeded), not enums; policy numbers are settings; varying behaviour is a registered strategy/source class, not a `switch`; modules meet through interfaces. An enum only where code has a rule for every value.
 - Read before writing. Preserve uncommitted user changes. Check `git status` before multi-file edits.
 - Never claim "done", "fixed" or "passing" without having run the build/tests and seen the result.
 
