@@ -30,6 +30,7 @@ Read the repo's `.agents/memory/03-persistence-ef.md` (or the service's equivale
 
 ## 4. Migration
 - `dotnet ef migrations add <Name> --project <Infrastructure> --startup-project <Api>` — name describes the change.
+- Use `--no-build` only after a build that succeeded: after a failed one it writes an empty migration from the old DLLs, without a word.
 - Read the generated migration: no unexpected drops/renames (a rename that shows as drop+add loses data → fix with `RenameColumn`).
 - Applying it (`dotnet ef database update`) needs the user's approval (the guard will ask).
 
